@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<!--
+================================================================================
+  Live Voice Translator & Language Learner (Zero-Cost, Client-Side)
+================================================================================
+  Run locally: python3 -m http.server 8765  ->  http://localhost:8765
+================================================================================
+-->
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta name="theme-color" content="#0b0f19" />
+  <meta name="description" content="VoxLearn — Zero-cost real-time voice translator and language learning studio for 21+ languages." />
+  <title>VoxLearn — Live Voice Translator &amp; Language Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navbar -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <i data-lucide="audio-waveform"></i>
+        </div>
+        <div>
+          <h1>VoxLearn</h1>
+          <p class="subtitle">Real-time voice translator &amp; language studio</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="streak-pill" title="Sentences practiced today & daily streak">
+          <i data-lucide="flame" class="icon-sm text-amber"></i>
+          <span><strong id="streakCount">0</strong>d</span>
+          <span class="dot">·</span>
+          <span><strong id="todayCount">0</strong> today</span>
+        </div>
+
+        <label class="toggle-switch" title="Automatically speak translated text aloud">
+          <input type="checkbox" id="autoSpeakToggle" checked />
+          <span class="toggle-slider"></span>
+          <span class="toggle-label">Auto-Speak</span>
+        </label>
+
+        <button id="themeToggleBtn" class="icon-pill-btn" title="Toggle Dark / Light theme" aria-label="Toggle theme">
+          <i data-lucide="sun" id="themeIcon"></i>
+        </button>
+
+        <button id="helpBtn" class="icon-pill-btn" title="How to use VoxLearn" aria-label="How to use this platform">
+          <i data-lucide="help-circle"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Browser Support Warning Banner -->
+    <div id="browserBanner" class="banner banner-warning hidden" role="alert">
+      <i data-lucide="alert-triangle" class="icon-sm"></i>
+      <div>
+        <strong>Speech Recognition not supported in this browser.</strong>
+        Please open this app in <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong> for live voice translation.
+      </div>
+    </div>
+
+    <!-- Inline Error Banner -->
+    <div id="errorBanner" class="banner banner-error hidden" role="status" aria-live="polite">
+      <i data-lucide="alert-circle" class="icon-sm"></i>
+      <span id="errorMessage"></span>
+      <button id="dismissErrorBtn" class="icon-btn" aria-label="Dismiss error">
+        <i data-lucide="x" class="icon-sm"></i>
+      </button>
+    </div>
+
+    <!-- Language Selector Bar -->
+    <section class="language-bar" aria-label="Language selection">
+      <div class="lang-box">
+        <label for="sourceLangSelect" class="lang-role">Speak / Native</label>
+        <select id="sourceLangSelect" class="lang-select" aria-label="Source language"></select>
+      </div>
+
+      <button id="swapLangBtn" class="swap-btn" title="Swap languages" aria-label="Swap source and target languages">
+        <i data-lucide="arrow-left-right" class="icon-sm"></i>
+      </button>
+
+      <div class="lang-box">
+        <label for="targetLangSelect" class="lang-role">Learn / Translate to</label>
+        <select id="targetLangSelect" class="lang-select" aria-label="Target language"></select>
+      </div>
+    </section>
+
+    <!-- Mode Navigation Tabs -->
+    <nav class="mode-tabs" aria-label="App modes">
+      <button class="tab-btn active" data-tab="translate" type="button">
+        <i data-lucide="mic" class="icon-sm"></i>
+        <span>Live Translate</span>
+      </button>
+      <button class="tab-btn" data-tab="practice" type="button">
+        <i data-lucide="target" class="icon-sm"></i>
+        <span>Pronunciation</span>
+      </button>
+      <button class="tab-btn" data-tab="phrasebook" type="button">
+        <i data-lucide="book-open" class="icon-sm"></i>
+        <span>Phrasebook</span>
+      </button>
+      <button class="tab-btn" data-tab="flashcards" type="button">
+        <i data-lucide="bookmark" class="icon-sm"></i>
+        <span>Flashcards (<span id="flashcardCount">0</span>)</span>
+      </button>
+    </nav>
+
+    <!-- TAB 1: Live Translate -->
+    <div id="tab-translate" class="tab-panel active">
+      <main class="live-stage">
+        <div class="mic-container">
+          <button id="micBtn" class="mic-btn" aria-pressed="false">
+            <span class="mic-pulse" aria-hidden="true"></span>
+            <i data-lucide="mic" id="micIcon"></i>
+            <span id="micBtnText" class="mic-text">Start Listening</span>
+          </button>
+          <p id="micStatus" class="mic-status">Click the microphone or press <kbd>Ctrl+M</kbd> to start speaking</p>
+        </div>
+
+        <div class="live-cards">
+          <div class="live-card original-card">
+            <div class="card-header">
+              <span class="card-badge" id="originalLangBadge">Hindi (hi-IN)</span>
+              <span class="card-tag">Original (Live)</span>
+            </div>
+            <p id="interimText" class="live-text placeholder">Your spoken words will appear here...</p>
+          </div>
+
+          <div class="live-card translated-card">
+            <div class="card-header">
+              <span class="card-badge badge-accent" id="targetLangBadge">English (en-US)</span>
+              <span class="card-tag" id="translationStatusTag">Translated</span>
+            </div>
+            <p id="latestTranslation" class="live-text placeholder">Translation will appear here...</p>
+          </div>
+        </div>
+
+        <form id="manualForm" class="manual-form" autocomplete="off">
+          <input
+            type="text"
+            id="manualInput"
+            class="manual-input"
+            placeholder="Or type a sentence to translate..."
+            aria-label="Type a sentence to translate"
+          />
+          <button type="submit" id="manualSubmitBtn" class="btn-primary">
+            <i data-lucide="send" class="icon-sm"></i>
+            <span>Translate</span>
+          </button>
+        </form>
+      </main>
+
+      <section class="history-section" aria-label="Conversation history">
+        <div class="history-header">
+          <h2>Conversation History</h2>
+          <div class="history-header-actions">
+            <button id="exportHistoryBtn" class="btn-ghost" title="Download history as .txt">
+              <i data-lucide="download" class="icon-xs"></i>
+              <span>Export</span>
+            </button>
+            <button id="clearHistoryBtn" class="btn-ghost" title="Clear all history">
+              <i data-lucide="trash-2" class="icon-xs"></i>
+              <span>Clear</span>
+            </button>
+          </div>
+        </div>
+        <div id="historyList" class="history-list">
+          <p class="empty-history">No translations yet. Speak or type a sentence to begin.</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 2: Pronunciation Practice -->
+    <div id="tab-practice" class="tab-panel hidden">
+      <section class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>Pronunciation Practice</h2>
+            <p class="subtitle">Listen to the target phrase, then repeat it aloud to check your accuracy.</p>
+          </div>
+          <button id="nextPracticeBtn" class="btn-ghost" type="button">
+            <span>Next Phrase</span>
+            <i data-lucide="arrow-right" class="icon-xs"></i>
+          </button>
+        </div>
+
+        <div class="practice-box">
+          <div class="practice-label">Target Phrase (<span id="practiceLangLabel">English</span>)</div>
+          <div id="practiceTargetText" class="practice-target">Hello, how are you?</div>
+          <div id="practiceNativeHint" class="practice-hint">नमस्ते, आप कैसे हैं?</div>
+
+          <div class="practice-controls">
+            <button id="practiceListenBtn" class="action-btn" type="button">
+              <i data-lucide="volume-2" class="icon-xs"></i>
+              <span>Listen</span>
+            </button>
+            <button id="practiceSlowBtn" class="action-btn" type="button">
+              <i data-lucide="gauge" class="icon-xs"></i>
+              <span>Slow (0.7x)</span>
+            </button>
+            <button id="practiceSpeakBtn" class="btn-primary" type="button">
+              <i data-lucide="mic" class="icon-sm"></i>
+              <span>Repeat Now</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="practiceResultBox" class="practice-result hidden">
+          <div class="score-row">
+            <span>Match Score:</span>
+            <strong id="practiceScore" class="score-badge">0%</strong>
+          </div>
+          <p class="practice-heard">You said: <span id="practiceHeardText"></span></p>
+          <div id="practiceWordDiff" class="word-diff"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 3: Starter Phrasebook -->
+    <div id="tab-phrasebook" class="tab-panel hidden">
+      <section class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>Starter Phrasebook</h2>
+            <p class="subtitle">Tap any phrase to translate &amp; hear it in your target language.</p>
+          </div>
+          <select id="phraseCategorySelect" class="category-select" aria-label="Phrase category">
+            <option value="greetings">Greetings</option>
+            <option value="travel">Travel</option>
+            <option value="food">Food &amp; Dining</option>
+            <option value="shopping">Shopping</option>
+            <option value="emergency">Emergency</option>
+          </select>
+        </div>
+        <div id="phrasebookList" class="phrasebook-list"></div>
+      </section>
+    </div>
+
+    <!-- TAB 4: Flashcards & Quiz -->
+    <div id="tab-flashcards" class="tab-panel hidden">
+      <section class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2>Saved Flashcards</h2>
+            <p class="subtitle">Click a card to reveal the translation, or quiz yourself.</p>
+          </div>
+          <button id="quizModeBtn" class="btn-ghost" type="button">
+            <i data-lucide="eye-off" class="icon-xs"></i>
+            <span>Hide Translations</span>
+          </button>
+        </div>
+        <div id="flashcardsList" class="flashcards-list">
+          <p class="empty-history">No flashcards saved yet. Click "Save" on any translation in History.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- How to Use Modal -->
+  <div id="helpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="helpModalTitle">How to Use VoxLearn</h2>
+        <button id="closeHelpBtn" class="icon-btn" aria-label="Close guide">
+          <i data-lucide="x" class="icon-sm"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="guide-item">
+          <h3>1. Live Voice Translation</h3>
+          <p>Tap <strong>Start Listening</strong> and speak naturally. Your words appear live in the <em>Original</em> card. As soon as you finish a sentence, it translates automatically and speaks aloud when <strong>Auto-Speak</strong> is ON. Echo-loop protection pauses mic input while speaking.</p>
+        </div>
+        <div class="guide-item">
+          <h3>2. 21 Languages &amp; One-Click Swap</h3>
+          <p>Choose your native language and target language from the top dropdowns. Tap the <strong>Swap</strong> button to reverse them anytime—even while listening.</p>
+        </div>
+        <div class="guide-item">
+          <h3>3. Manual Text Input</h3>
+          <p>In noisy places, type any sentence into the text box and tap <strong>Translate</strong> to translate and hear it aloud.</p>
+        </div>
+        <div class="guide-item">
+          <h3>4. Conversation History &amp; Slow Audio</h3>
+          <p>Every translation is saved locally in your browser. Use <strong>Replay</strong> for normal speed, <strong>Slow (0.7x)</strong> to hear pronunciation clearly, <strong>Copy</strong> to copy text, <strong>Save</strong> to bookmark as a flashcard, or <strong>Export</strong> to download a <code>.txt</code> file.</p>
+        </div>
+        <div class="guide-item">
+          <h3>5. Pronunciation Practice</h3>
+          <p>Switch to the <strong>Pronunciation</strong> tab, listen to the target phrase, tap <strong>Repeat Now</strong>, and speak it back. You will get a <strong>Match Score (%)</strong> with green (matched) and red (missed) word feedback.</p>
+        </div>
+        <div class="guide-item">
+          <h3>6. Starter Phrasebook &amp; Flashcards</h3>
+          <p>Use <strong>Phrasebook</strong> for everyday travel, food, shopping, and emergency phrases. Use <strong>Flashcards</strong> with <strong>Hide Translations</strong> to quiz yourself—tap any card to reveal the answer.</p>
+        </div>
+        <div class="guide-item">
+          <h3>7. Daily Streak</h3>
+          <p>The flame counter in the top bar tracks how many sentences you practiced today and your daily streak.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
